@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Progress } from './api';
+	import Bar from './Bar.svelte';
 	import { formatShare } from './format';
 
 	interface Props {
@@ -14,11 +15,8 @@
 	);
 </script>
 
-<span class="progress" title={details}>
-	<span class="bar" role="img" aria-label={details}>
-		<span class="done" style:width="{progress.done * 100}%"></span>
-		<span class="skipped" style:width="{progress.skipped * 100}%"></span>
-	</span>
+<span class="progress">
+	<Bar {progress} label={details} />
 	<span class="total">{total}</span>
 </span>
 
@@ -27,23 +25,6 @@
 		display: flex;
 		gap: 0.6rem;
 		align-items: center;
-	}
-
-	.bar {
-		display: flex;
-		flex: 1;
-		height: 0.4rem;
-		overflow: hidden;
-		border-radius: 1rem;
-		background: var(--border);
-	}
-
-	.done {
-		background: var(--done);
-	}
-
-	.skipped {
-		background: var(--skipped);
 	}
 
 	.total {

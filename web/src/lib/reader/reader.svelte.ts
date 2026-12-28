@@ -9,6 +9,7 @@ import {
 	type SectionList,
 	type Shape
 } from '../api';
+import { BookSearch, type Match } from './book-search.svelte';
 import { BookView, type BoxPlace } from './book-view';
 import { DelayedSaver, type SaveOutcome } from './delayed-saver';
 import type { PagePoint } from './highlight-input';
@@ -26,7 +27,7 @@ const BOOK_START: Position = { page: 1, pageFraction: 0 };
 
 type Status =
 	| { kind: 'opening'; percent: number }
-	| { kind: 'open'; pageCount: number }
+	| { kind: 'open'; pageCount: number; search: BookSearch }
 	| { kind: 'failed' };
 
 /** What the highlight popup is about. */
@@ -107,6 +108,7 @@ export class Reader {
 		return () => {
 			closed.abort();
 			this.savePositionNow();
+			if (this.status.kind === 'open') this.status.search.stop();
 			this.#view?.destroy();
 			void opening.destroy();
 		};
@@ -129,7 +131,8 @@ export class Reader {
 			selected: this.#pickNew
 		});
 		this.#view.showHighlights(this.highlights.all);
-		this.status = { kind: 'open', pageCount: pdf.numPages };
+		const search = new BookSearch(pdf, (marks) => this.#view?.showMatches(marks));
+		this.status = { kind: 'open', pageCount: pdf.numPages, search };
 		scrollingWindow.focus();
 		if (!this.sectionsAreReady) await this.#saveOutline(pdf, closed);
 	}
@@ -215,6 +218,15 @@ export class Reader {
 			if (position) this.jumpTo(position);
 		} catch (error) {
 			console.error('Following a link failed', error);
+		}
+	}
+
+	async jumpToMatch(search: BookSearch, match: Match): Promise<void> {
+		search.select(match);
+		try {
+			this.jumpTo(await search.findPosition(match));
+		} catch (error) {
+			console.error('Jumping to a match failed', error);
 		}
 	}
 

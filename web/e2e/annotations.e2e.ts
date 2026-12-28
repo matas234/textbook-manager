@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { openBook, test } from './test.ts';
+import { findBookId, openBook, test } from './test.ts';
 
 function popup(page: Page) {
 	return page.getByRole('toolbar', { name: 'Highlight' });
@@ -27,9 +27,7 @@ async function selectShortLine(page: Page): Promise<void> {
 
 /** Phones cannot create highlights, so this asks the server directly. */
 async function createHighlight(page: Page, title: string): Promise<void> {
-	const response = await page.request.get('/api/books');
-	const books = (await response.json()) as { id: string; title: string }[];
-	const { id } = books.find((book) => book.title === title)!;
+	const id = await findBookId(page, title);
 	const box = { page: 1, left: 0.2, top: 0.5, width: 0.4, height: 0.2 };
 	const created = await page.request.post(`/api/books/${id}/highlights`, {
 		data: { color: 'pink', shape: { kind: 'area', box } }

@@ -10,8 +10,10 @@
 		/** Null until the book is open. */
 		pageCount: number | null;
 		outlineIsOpen: boolean;
+		searchIsOpen: boolean;
 		notesAreOpen: boolean;
 		ontoggleoutline: () => void;
+		ontogglesearch: () => void;
 		ontogglenotes: () => void;
 	}
 
@@ -20,8 +22,10 @@
 		title,
 		pageCount,
 		outlineIsOpen,
+		searchIsOpen,
 		notesAreOpen,
 		ontoggleoutline,
+		ontogglesearch,
 		ontogglenotes
 	}: Props = $props();
 
@@ -50,6 +54,17 @@
 			onclick={ontoggleoutline}
 		>
 			<Icon name="outline" />
+		</button>
+		<button
+			type="button"
+			class="quiet icon"
+			aria-label="Search"
+			title="Search (Ctrl+F)"
+			aria-expanded={searchIsOpen}
+			disabled={isOpening}
+			onclick={ontogglesearch}
+		>
+			<Icon name="search" />
 		</button>
 	</div>
 	<h1>{title}</h1>
@@ -211,6 +226,12 @@
 	/* Highlights are not created on phones. */
 	@media (pointer: coarse) {
 		.area {
+			display: none;
+		}
+	}
+
+	@media (max-width: 24rem) {
+		label span {
 			display: none;
 		}
 	}

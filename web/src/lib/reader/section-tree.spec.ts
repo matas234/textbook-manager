@@ -8,7 +8,8 @@ import {
 } from './section-tree';
 
 function section(title: string, depth: number, page: number): Section {
-	return { id: page, title, depth, page, pageFraction: 0, mark: null, note: null };
+	const start = { page, pageFraction: 0 };
+	return { id: page, title, depth, ...start, mark: null, note: null, exercises: [] };
 }
 
 const sections = [

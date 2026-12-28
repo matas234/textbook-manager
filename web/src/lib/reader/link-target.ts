@@ -78,7 +78,8 @@ async function findDestination(
 	return toPosition(page, readTop(explicit));
 }
 
-function toPosition(page: PDFPageProxy, top: number | null): Position {
+/** `top` is a PDF coordinate, which grows upwards. */
+export function toPosition(page: PDFPageProxy, top: number | null): Position {
 	if (top === null) return { page: page.pageNumber, pageFraction: 0 };
 	const viewport = page.getViewport({ scale: 1 });
 	const [, y] = viewport.convertToViewportPoint(0, top) as [number, number];

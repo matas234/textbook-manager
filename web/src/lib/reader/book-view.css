@@ -99,6 +99,16 @@
 	background: rgb(110 165 255 / 0.4);
 }
 
+.text-layer ::highlight(search-match) {
+	color: transparent;
+	background-color: rgb(255 200 0 / 0.4);
+}
+
+.text-layer ::highlight(selected-match) {
+	color: transparent;
+	background-color: rgb(255 110 0 / 0.4);
+}
+
 /* Text shows through: colors darken white paper and lighten dark paper. */
 .highlight-layer {
 	position: absolute;

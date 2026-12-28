@@ -11,8 +11,8 @@ cargo run -- set-passcode
 cargo run --release -- serve
 ```
 
-`cargo run -- import <pdf> <json>` replaces the sections of a book. The file format is
-in `docs/import.md`.
+`cargo run -- import <pdf> <json>` replaces the sections and exercises of a book. The file
+format is in `docs/import.md`.
 
 For trying things out, pass `--database` and `--library` with temporary paths.
 

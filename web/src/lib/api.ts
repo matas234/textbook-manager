@@ -18,12 +18,20 @@ export interface Book {
 	position: Position | null;
 	/** Null until the book has sections. */
 	progress: Progress | null;
+	/** Null without exercises. */
+	exerciseCounts: ExerciseCounts | null;
 }
 
 /** Shares of a book's pages, from 0 to 1. */
 export interface Progress {
 	done: number;
 	skipped: number;
+}
+
+export interface ExerciseCounts {
+	done: number;
+	skipped: number;
+	total: number;
 }
 
 export type Mark = 'done' | 'skipped';
@@ -40,12 +48,22 @@ export interface Section extends SectionDraft {
 	id: number;
 	mark: Mark | null;
 	note: string | null;
+	/** In reading order. */
+	exercises: Exercise[];
+}
+
+export interface Exercise extends Position {
+	id: number;
+	title: string;
+	mark: Mark | null;
 }
 
 export interface SectionList {
 	/** In reading order. */
 	sections: Section[];
 	progress: Progress | null;
+	/** Null without exercises. */
+	exerciseCounts: ExerciseCounts | null;
 }
 
 export interface Outline {
@@ -142,6 +160,16 @@ export async function setSectionMark(
 	mark: Mark | null
 ): Promise<SectionList> {
 	const url = `/api/books/${bookId}/sections/${sectionId}/mark`;
+	const response = await send('PUT', url, { mark });
+	return (await response.json()) as SectionList;
+}
+
+export async function setExerciseMark(
+	bookId: string,
+	exerciseId: number,
+	mark: Mark | null
+): Promise<SectionList> {
+	const url = `/api/books/${bookId}/exercises/${exerciseId}/mark`;
 	const response = await send('PUT', url, { mark });
 	return (await response.json()) as SectionList;
 }

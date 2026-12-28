@@ -2,6 +2,7 @@ mod api;
 mod background;
 mod backup;
 mod database;
+mod exercise;
 mod highlight;
 mod import;
 mod library;
@@ -50,7 +51,7 @@ enum Command {
     StartAtLogin { state: LoginStart },
     /// Set the shared passcode and sign out every device
     SetPasscode,
-    /// Replace the sections of a book with those in a JSON file
+    /// Replace the sections and exercises of a book with those in a JSON file
     Import(ImportOptions),
 }
 
@@ -58,7 +59,7 @@ enum Command {
 struct ImportOptions {
     /// The book the sections belong to
     pdf: PathBuf,
-    /// The sections, in the format described in docs/import.md
+    /// The sections and exercises, in the format described in docs/import.md
     json: PathBuf,
 }
 
@@ -180,14 +181,17 @@ async fn import_sections(
     database: &Database,
     options: ImportOptions,
 ) -> anyhow::Result<()> {
-    let section_count = database
+    let counts = database
         .run(move |connection| {
             let file = import::read_file(&options.json)
                 .with_context(|| format!("reading {}", options.json.display()))?;
             import::import_sections(connection, &options.pdf, &file)
         })
         .await?;
-    println!("Imported {section_count} sections.");
+    println!(
+        "Imported {} sections and {} exercises.",
+        counts.sections, counts.exercises
+    );
     Ok(())
 }
 

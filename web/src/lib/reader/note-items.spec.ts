@@ -3,7 +3,8 @@ import type { Highlight, Section } from '../api';
 import { listNoteItems } from './note-items';
 
 function section(id: number, page: number, note: string | null): Section {
-	return { id, title: '', depth: 0, page, pageFraction: 0, mark: null, note };
+	const start = { page, pageFraction: 0 };
+	return { id, title: '', depth: 0, ...start, mark: null, note, exercises: [] };
 }
 
 function highlight(id: number, page: number, top: number): Highlight {

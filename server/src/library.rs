@@ -13,7 +13,12 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
-use crate::{position::Position, progress::Progress, section};
+use crate::{
+    exercise::{self, ExerciseCounts},
+    position::Position,
+    progress::Progress,
+    section,
+};
 
 /// Content hash of a PDF, so a renamed or moved book keeps its id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -37,6 +42,7 @@ impl FromSql for BookId {
 }
 
 #[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Book {
     pub id: BookId,
     pub title: String,
@@ -44,6 +50,8 @@ pub struct Book {
     pub position: Option<Position>,
     /// None until the book has sections.
     pub progress: Option<Progress>,
+    /// None without exercises.
+    pub exercise_counts: Option<ExerciseCounts>,
 }
 
 /// Tells whether a file changed without reading its content.
@@ -206,6 +214,7 @@ fn save_file(
 /// Books that have a file, sorted by title. Copies of one book are listed once.
 pub fn list_books(connection: &Connection) -> anyhow::Result<Vec<Book>> {
     let mut progress_by_book = section::progress_by_book(connection)?;
+    let mut exercise_counts_by_book = exercise::counts_by_book(connection)?;
     let mut books: Vec<Book> = connection
         .prepare(
             "SELECT content_hash, min(relative_path), size, page, page_fraction
@@ -217,6 +226,7 @@ pub fn list_books(connection: &Connection) -> anyhow::Result<Vec<Book>> {
             let id = row.get(0)?;
             Ok(Book {
                 progress: progress_by_book.remove(&id),
+                exercise_counts: exercise_counts_by_book.remove(&id),
                 id,
                 title: title_from_path(&relative_path),
                 size: row.get(2)?,
@@ -351,6 +361,7 @@ mod tests {
             size: 0,
             position: None,
             progress: None,
+            exercise_counts: None,
         };
         assert_eq!(library.scan().await, [expected]);
     }

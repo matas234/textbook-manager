@@ -10,6 +10,7 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    exercise::{self, Exercise, ExerciseCounts, ExerciseDraft},
     library::BookId,
     note,
     position::Position,
@@ -18,6 +19,18 @@ use crate::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SectionId(i64);
+
+impl ToSql for SectionId {
+    fn to_sql(&self, target: Assign<'_>) -> rusqlite::Result<()> {
+        self.0.to_sql(target)
+    }
+}
+
+impl FromSql for SectionId {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        i64::column_result(value).map(Self)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -57,13 +70,18 @@ pub struct Section {
     pub start: Position,
     pub mark: Option<Mark>,
     pub note: Option<String>,
+    /// In reading order.
+    pub exercises: Vec<Exercise>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SectionList {
     /// In reading order.
     pub sections: Vec<Section>,
     pub progress: Option<Progress>,
+    /// None without exercises.
+    pub exercise_counts: Option<ExerciseCounts>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -74,6 +92,9 @@ pub struct SectionDraft {
     pub depth: u32,
     #[serde(flatten)]
     pub start: Position,
+    /// None leaves the exercises as they are. Only an import changes them.
+    #[serde(skip)]
+    pub exercises: Option<Vec<ExerciseDraft>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -89,10 +110,21 @@ impl Outline {
         self.sections.iter().all(|section| {
             let fits = section.depth <= deepest_allowed;
             deepest_allowed = section.depth.saturating_add(1);
-            fits && !section.title.trim().is_empty()
-                && section.start.is_valid()
-                && section.start.page <= self.page_count
+            fits && self.is_valid_entry(&section.title, section.start)
+                && self.has_valid_exercises(section)
         })
+    }
+
+    fn has_valid_exercises(&self, section: &SectionDraft) -> bool {
+        let exercises = section.exercises.as_deref().unwrap_or_default();
+        exercise::are_titles_unique(exercises)
+            && exercises
+                .iter()
+                .all(|exercise| self.is_valid_entry(&exercise.title, exercise.start))
+    }
+
+    fn is_valid_entry(&self, title: &str, start: Position) -> bool {
+        !title.trim().is_empty() && start.is_valid() && start.page <= self.page_count
     }
 }
 
@@ -111,24 +143,38 @@ pub enum SaveOutlineOutcome {
 #[derive(Debug, PartialEq, Eq)]
 pub enum UpdateOutcome {
     Updated,
-    UnknownSection,
+    /// The section or exercise is not in the book.
+    Unknown,
 }
 
 pub fn list(connection: &Connection, book_id: &BookId) -> anyhow::Result<SectionList> {
+    let mut exercises = exercise::list_by_section(connection, book_id)?;
     let sections = connection
         .prepare(
             "SELECT id, title, depth, page, page_fraction, mark, note
              FROM sections WHERE content_hash = ?1 ORDER BY place",
         )?
-        .query_map([book_id.as_str()], read_section)?
+        .query_map([book_id.as_str()], |row| {
+            let id = row.get("id")?;
+            read_section(row, id, exercises.remove(&id).unwrap_or_default())
+        })?
         .collect::<Result<_, _>>()?;
     let progress = progress_by_book(connection)?.remove(book_id);
-    Ok(SectionList { sections, progress })
+    let exercise_counts = exercise::counts_by_book(connection)?.remove(book_id);
+    Ok(SectionList {
+        sections,
+        progress,
+        exercise_counts,
+    })
 }
 
-fn read_section(row: &Row) -> rusqlite::Result<Section> {
+fn read_section(
+    row: &Row,
+    id: SectionId,
+    exercises: Vec<Exercise>,
+) -> rusqlite::Result<Section> {
     Ok(Section {
-        id: SectionId(row.get("id")?),
+        id,
         title: row.get("title")?,
         depth: row.get("depth")?,
         start: Position {
@@ -137,6 +183,7 @@ fn read_section(row: &Row) -> rusqlite::Result<Section> {
         },
         mark: row.get("mark")?,
         note: row.get("note")?,
+        exercises,
     })
 }
 
@@ -209,8 +256,11 @@ pub fn replace_outline(
         transaction.execute("DELETE FROM sections WHERE id = ?1", [section.id.0])?;
     }
     for (place, draft) in (0_u32..).zip(&outline.sections) {
-        if !save_section(&transaction, book_id, place, draft)? {
+        let Some(id) = save_section(&transaction, book_id, place, draft)? else {
             return Ok(SaveOutlineOutcome::UnknownSection);
+        };
+        if let Some(exercises) = &draft.exercises {
+            exercise::replace_in_section(&transaction, id, exercises)?;
         }
     }
     transaction.commit()?;
@@ -255,15 +305,15 @@ fn titles_with_notes(sections: &[Section]) -> Vec<String> {
         .collect()
 }
 
-/// Returns false when the draft has the id of a section that is gone.
+/// Returns None when the draft has the id of a section that is gone.
 fn save_section(
     connection: &Connection,
     book_id: &BookId,
     place: u32,
     draft: &SectionDraft,
-) -> rusqlite::Result<bool> {
-    let saved_rows = match draft.id {
-        Some(id) => connection.execute(
+) -> rusqlite::Result<Option<SectionId>> {
+    if let Some(id) = draft.id {
+        let updated_rows = connection.execute(
             "UPDATE sections
              SET place = ?3, title = ?4, depth = ?5, page = ?6, page_fraction = ?7
              WHERE id = ?1 AND content_hash = ?2",
@@ -276,22 +326,23 @@ fn save_section(
                 draft.start.page.get(),
                 draft.start.page_fraction,
             ],
-        )?,
-        None => connection.execute(
-            "INSERT INTO sections
+        )?;
+        return Ok((updated_rows > 0).then_some(id));
+    }
+    connection.execute(
+        "INSERT INTO sections
                 (content_hash, place, title, depth, page, page_fraction)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                book_id.as_str(),
-                place,
-                draft.title.trim(),
-                draft.depth,
-                draft.start.page.get(),
-                draft.start.page_fraction,
-            ],
-        )?,
-    };
-    Ok(saved_rows > 0)
+        params![
+            book_id.as_str(),
+            place,
+            draft.title.trim(),
+            draft.depth,
+            draft.start.page.get(),
+            draft.start.page_fraction,
+        ],
+    )?;
+    Ok(Some(SectionId(connection.last_insert_rowid())))
 }
 
 pub fn set_mark(
@@ -322,7 +373,7 @@ pub fn set_note(
 
 fn update_outcome(updated_rows: usize) -> UpdateOutcome {
     match updated_rows {
-        0 => UpdateOutcome::UnknownSection,
+        0 => UpdateOutcome::Unknown,
         _ => UpdateOutcome::Updated,
     }
 }
@@ -341,6 +392,7 @@ mod tests {
                 page: NonZeroU32::new(page).unwrap(),
                 page_fraction: 0.0,
             },
+            exercises: None,
         }
     }
 
@@ -357,6 +409,7 @@ mod tests {
             title: title.to_owned(),
             depth: section.depth,
             start: section.start,
+            exercises: None,
         }
     }
 
@@ -453,7 +506,7 @@ mod tests {
         );
         assert_eq!(
             set_mark(connection, &other_book, sections[0].id, None)?,
-            UpdateOutcome::UnknownSection
+            UpdateOutcome::Unknown
         );
         replace_outline(connection, book_id, &outline(vec![]))?;
         let stale = outline(vec![keep(&sections[0], "One")]);

@@ -5,7 +5,7 @@ use std::{
 };
 
 use anyhow::{Context, ensure};
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 use tokio::task;
 
 /// Entry N upgrades the schema from version N. Append only, never edit an entry.
@@ -62,6 +62,18 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX highlights_by_content_hash ON highlights (content_hash);
 ",
+    "
+    CREATE TABLE exercises (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        section_id INTEGER NOT NULL REFERENCES sections (id) ON DELETE CASCADE,
+        place INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        page INTEGER NOT NULL,
+        page_fraction REAL NOT NULL,
+        mark TEXT CHECK (mark IN ('done', 'skipped'))
+    ) STRICT;
+    CREATE INDEX exercises_by_place ON exercises (section_id, place);
+",
 ];
 
 #[derive(Clone)]
@@ -106,6 +118,8 @@ impl Database {
 fn prepare(mut connection: Connection) -> anyhow::Result<Connection> {
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "foreign_keys", true)?;
+    // Without this, SQLite fails instead of waiting when another program writes.
+    connection.set_transaction_behavior(TransactionBehavior::Immediate);
     migrate(&mut connection)?;
     Ok(connection)
 }
@@ -135,6 +149,8 @@ fn migrate(connection: &mut Connection) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::{thread, time::Duration};
+
     use super::*;
 
     #[tokio::test]
@@ -163,5 +179,18 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(hash, "abc");
+    }
+
+    #[test]
+    fn opening_waits_for_another_program_to_finish_writing() -> anyhow::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let path = folder.path().join("textbooks.db");
+        let mut writer = prepare(Connection::open(&path)?)?;
+        let transaction = writer.transaction()?;
+        transaction.execute("INSERT INTO books VALUES ('abc')", [])?;
+        let opening = thread::spawn(move || Database::open(&path).map(drop));
+        thread::sleep(Duration::from_millis(300));
+        transaction.commit()?;
+        opening.join().unwrap()
     }
 }

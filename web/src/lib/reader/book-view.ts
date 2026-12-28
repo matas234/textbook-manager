@@ -2,6 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { Highlight, PageBox, Position } from '../api';
 import { findPageAt } from './find-page';
 import { HighlightInput, type HighlightInputEvents } from './highlight-input';
+import type { SearchMarks } from './match-marks';
 import { boxesOf } from './page-box';
 import { PageView, type FollowLink, type HighlightBox } from './page-view';
 import type { PageSize } from './pdf';
@@ -83,6 +84,10 @@ export class BookView {
 		for (const [index, page] of this.#pages.entries()) {
 			page.showHighlights(boxesByPage.get(index + 1) ?? []);
 		}
+	}
+
+	showMatches(marks: SearchMarks): void {
+		for (const page of this.#pages) page.showMatches(marks);
 	}
 
 	setSelectingArea(isSelectingArea: boolean): void {

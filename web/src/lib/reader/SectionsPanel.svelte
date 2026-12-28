@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { Mark, Section, SectionDraft } from '../api';
+	import type { Exercise, Mark, Section, SectionDraft } from '../api';
+	import ExerciseBar from '../ExerciseBar.svelte';
 	import ProgressBar from '../ProgressBar.svelte';
 	import type { Reader } from './reader.svelte';
 	import SectionEditor from './SectionEditor.svelte';
@@ -8,7 +9,7 @@
 	interface Props {
 		reader: Reader;
 		pageCount: number;
-		onfollow: (section: Section) => void;
+		onfollow: (target: Section | Exercise) => void;
 	}
 
 	let { reader, pageCount, onfollow }: Props = $props();
@@ -18,6 +19,10 @@
 
 	function markSection({ id }: Section, mark: Mark | null) {
 		void reader.save(() => sections.setMark(id, mark));
+	}
+
+	function markExercise({ id }: Exercise, mark: Mark | null) {
+		void reader.save(() => sections.setExerciseMark(id, mark));
 	}
 
 	async function saveSections(drafts: SectionDraft[]) {
@@ -47,11 +52,15 @@
 				Edit
 			</button>
 		</div>
+		{#if sections.exerciseCounts}
+			<div class="exercises"><ExerciseBar counts={sections.exerciseCounts} /></div>
+		{/if}
 		<SectionList
 			nodes={sections.tree}
 			openSections={reader.openSections}
 			{onfollow}
 			onmark={markSection}
+			onmarkexercise={markExercise}
 		/>
 	{/if}
 </nav>
@@ -82,6 +91,10 @@
 
 	.progress {
 		flex: 1;
+	}
+
+	.exercises {
+		padding: 0 0.5rem 0.75rem;
 	}
 
 	p {

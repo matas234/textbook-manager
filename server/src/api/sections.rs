@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use super::{AppState, InternalError};
 use crate::{
+    exercise::{self, ExerciseId},
     library::BookId,
     section::{
         self, Mark, Outline, SaveOutlineOutcome, SectionId, SectionList, UpdateOutcome,
@@ -88,6 +89,22 @@ pub async fn set_mark(
     Ok(update_response(&outcome, list))
 }
 
+pub async fn set_exercise_mark(
+    State(state): State<AppState>,
+    Path((book_id, exercise_id)): Path<(BookId, ExerciseId)>,
+    Json(request): Json<MarkRequest>,
+) -> Result<Response, InternalError> {
+    let (outcome, list) = state
+        .database
+        .run(move |connection| {
+            let outcome =
+                exercise::set_mark(connection, &book_id, exercise_id, request.mark)?;
+            Ok((outcome, section::list(connection, &book_id)?))
+        })
+        .await?;
+    Ok(update_response(&outcome, list))
+}
+
 #[derive(Deserialize)]
 pub struct NoteRequest {
     pub note: String,
@@ -112,6 +129,6 @@ pub async fn set_note(
 fn update_response(outcome: &UpdateOutcome, list: SectionList) -> Response {
     match outcome {
         UpdateOutcome::Updated => Json(list).into_response(),
-        UpdateOutcome::UnknownSection => StatusCode::NOT_FOUND.into_response(),
+        UpdateOutcome::Unknown => StatusCode::NOT_FOUND.into_response(),
     }
 }

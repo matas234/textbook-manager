@@ -17,3 +17,9 @@ export async function openBook(page: Page, title: string): Promise<void> {
 	await page.goto('/');
 	await page.getByRole('link', { name: title }).click();
 }
+
+export async function findBookId(page: Page, title: string): Promise<string> {
+	const response = await page.request.get('/api/books');
+	const books = (await response.json()) as { id: string; title: string }[];
+	return books.find((book) => book.title === title)!.id;
+}

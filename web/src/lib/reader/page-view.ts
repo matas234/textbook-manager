@@ -6,9 +6,11 @@ import {
 } from 'pdfjs-dist';
 import type { Color, PageBox } from '../api';
 import { readLinkTarget, type PdfLink, type PlaceInBook } from './link-target';
+import { markMatches, type DrawnText, type SearchMarks } from './match-marks';
 import { placeOnPage } from './page-box';
 import type { PageSize } from './pdf';
 import { createPhotoLayer } from './photo-layer';
+import { listTextItems, toPieces } from './text-items';
 
 /** Safari on phones refuses to draw on bigger canvases. */
 const MAX_CANVAS_PIXELS = 16_777_216;
@@ -46,6 +48,10 @@ export class PageView {
 	readonly #followLink: FollowLink;
 	#drawing: Drawing = { kind: 'none' };
 	#page: PDFPageProxy | null = null;
+	/** Null until the text layer is on the page. */
+	#text: DrawnText | null = null;
+	#searchMarks: SearchMarks | null = null;
+	#removeMatchMarks: () => void = () => {};
 
 	constructor(
 		pdf: PDFDocumentProxy,
@@ -74,6 +80,22 @@ export class PageView {
 		this.#highlightLayer.replaceChildren(...elements);
 	}
 
+	showMatches(marks: SearchMarks): void {
+		this.#searchMarks = marks;
+		this.#markMatches();
+	}
+
+	#markMatches(): void {
+		this.#removeMatchMarks();
+		this.#removeMatchMarks = () => {};
+		if (!this.#text || !this.#searchMarks) return;
+		const { foldedQuery, selected } = this.#searchMarks;
+		if (foldedQuery === '') return;
+		const isSelectedHere = selected?.page === this.#pageNumber;
+		const selectedIndex = isSelectedHere ? selected.indexOnPage : null;
+		this.#removeMatchMarks = markMatches(this.#text, foldedQuery, selectedIndex);
+	}
+
 	/** Resolves once the drawing is on the page or was given up. */
 	draw(scale: number): Promise<void> {
 		if (this.#drawing.kind === 'started') {
@@ -94,6 +116,8 @@ export class PageView {
 		this.#drawing.aborter.abort();
 		this.#drawing = { kind: 'none' };
 		this.element.replaceChildren();
+		this.#text = null;
+		this.#markMatches();
 		this.#page?.cleanup();
 	}
 
@@ -116,12 +140,14 @@ export class PageView {
 
 	async #addLayers(page: PDFPageProxy, signal: AbortSignal): Promise<void> {
 		const viewport = page.getViewport({ scale: 1 });
-		const [textLayer, linkLayer] = await Promise.all([
+		const [{ textLayer, text }, linkLayer] = await Promise.all([
 			createTextLayer(page, viewport),
 			createLinkLayer(page, viewport, this.#followLink)
 		]);
 		signal.throwIfAborted();
 		this.element.append(textLayer, linkLayer);
+		this.#text = text;
+		this.#markMatches();
 	}
 }
 
@@ -149,12 +175,14 @@ function limitScale(page: PDFPageProxy, scale: number): number {
 async function createTextLayer(
 	page: PDFPageProxy,
 	viewport: PageViewport
-): Promise<HTMLElement> {
+): Promise<{ textLayer: HTMLElement; text: DrawnText }> {
 	const container = document.createElement('div');
 	container.className = 'text-layer';
 	const textContentSource = await page.getTextContent();
-	await new TextLayer({ textContentSource, container, viewport }).render();
-	return container;
+	const layer = new TextLayer({ textContentSource, container, viewport });
+	await layer.render();
+	const pieces = toPieces(listTextItems(textContentSource));
+	return { textLayer: container, text: { pieces, elements: layer.textDivs } };
 }
 
 async function createLinkLayer(

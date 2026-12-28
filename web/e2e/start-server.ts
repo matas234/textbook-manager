@@ -1,8 +1,14 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
-import { LIBRARY_FOLDER, PASSCODE, SERVER_PORT, TEST_FOLDER } from './settings.ts';
+import {
+	DATABASE_FILE,
+	LIBRARY_FOLDER,
+	PASSCODE,
+	SERVER_PORT,
+	TEST_FOLDER
+} from './settings.ts';
 
-const cargoRun = ['run', '--quiet', '--', '--database', `${TEST_FOLDER}/test.db`];
+const cargoRun = ['run', '--quiet', '--', '--database', DATABASE_FILE];
 const serve = ['serve', '--library', LIBRARY_FOLDER, '--port', String(SERVER_PORT)];
 
 rmSync(TEST_FOLDER, { recursive: true, force: true });

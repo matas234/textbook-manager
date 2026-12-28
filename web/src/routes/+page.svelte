@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { formatSize } from '#lib/format.ts';
+	import ExerciseBar from '#lib/ExerciseBar.svelte';
 	import ProgressBar from '#lib/ProgressBar.svelte';
 	import ThemeButton from '#lib/ThemeButton.svelte';
 	import type { PageProps } from './$types';
@@ -27,9 +28,12 @@
 							{#if book.position}page {book.position.page} ·{:else}not started ·{/if}
 							{formatSize(book.size)}
 						</span>
-						{#if book.progress}
-							<span class="progress"><ProgressBar progress={book.progress} /></span>
-						{/if}
+						<span class="progress">
+							{#if book.progress}<ProgressBar progress={book.progress} />{/if}
+							{#if book.exerciseCounts}
+								<ExerciseBar counts={book.exerciseCounts} />
+							{/if}
+						</span>
 					</a>
 				</li>
 			{/each}
@@ -96,6 +100,8 @@
 	}
 
 	.progress {
+		display: grid;
+		gap: 0.6rem;
 		margin-top: auto;
 	}
 </style>

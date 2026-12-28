@@ -90,6 +90,10 @@ pub fn router(state: AppState) -> Router {
             put(sections::set_note),
         )
         .route(
+            "/api/books/{id}/exercises/{exercise_id}/mark",
+            put(sections::set_exercise_mark),
+        )
+        .route(
             "/api/books/{id}/highlights",
             get(highlights::list).post(highlights::create),
         )
@@ -335,6 +339,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unknown_exercises_are_not_found() {
+        let server = TestServer::start().await;
+        let cookie = server.session_cookie().await;
+        let book = first_book(&server, &cookie).await;
+        let book_id = book["id"].as_str().unwrap();
+        let request = Request::put(format!("/api/books/{book_id}/exercises/1/mark"));
+        let mark = json!({ "mark": "done" });
+        let (status, _) = send_json(&server, &cookie, request, mark).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
     async fn highlights_are_created_annotated_and_deleted() {
         let server = TestServer::start().await;
         let cookie = server.session_cookie().await;
@@ -469,7 +485,8 @@ mod tests {
                 "title": "Calculus",
                 "size": 10,
                 "position": null,
-                "progress": null
+                "progress": null,
+                "exerciseCounts": null
             }])
         );
 
