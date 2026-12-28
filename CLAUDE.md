@@ -1,15 +1,41 @@
 # Textbook manager
 
-Svelte 5, SvelteKit and TypeScript.
+Rust server in `server/`. Svelte 5, SvelteKit and TypeScript app in `web/`. Read
+`docs/plan.md` before adding a feature: it lists what is decided and what is not.
 
-## Workflow
-- Look up unfamiliar Svelte or SvelteKit APIs with the Svelte MCP `get-documentation`
-  tool instead of relying on memory.
-- After editing a Svelte file, run `svelte-autofixer` until it reports no issues.
-- Then run `npm run format`, `npm run check`, `npm run lint` and `npm test`, and fix
-  all errors. A Stop hook blocks finishing while `check` or `lint` fails.
+## Checks
+After changing the server, fix everything these report:
+
+```sh
+cargo fmt
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+After changing the app, run `svelte-autofixer` on each edited Svelte file until it
+reports no issues. Then, in `web/`:
+
+```sh
+npm run format
+npm run check
+npm run lint
+npm test
+```
+
+A Stop hook blocks finishing while Clippy, `check` or `lint` fails.
+
+## Rust
+- Add dependencies with `cargo add`, never by writing a version from memory. Check that
+  an unfamiliar crate exists and is maintained first.
+- `rusqlite` and file reads block. In async code, run them with `spawn_blocking`.
+- Fix a lint instead of silencing it. If it is wrong, use `#[expect]` with a reason.
+- When an internal API does not fit, change it instead of working around it.
+- Tests use expected values written by hand, not computed the way the code does.
+- Never write to `C:\Textbooks`. Tests use temporary folders.
 
 ## Svelte
+- Look up unfamiliar Svelte or SvelteKit APIs with the Svelte MCP `get-documentation`
+  tool instead of relying on memory.
 - Use runes only. No Svelte 4 syntax: no `export let`, `$:`, `on:click` or `<slot>`.
 - Compute values with `$derived`. Use `$effect` only as a last resort, and never to
   update state.
