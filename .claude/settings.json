@@ -1,0 +1,25 @@
+{
+  "extraKnownMarketplaces": {
+    "svelte": {
+      "source": {
+        "source": "github",
+        "repo": "sveltejs/ai-tools"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "svelte@svelte": true
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && { [ ! -f package.json ] || { npm run --if-present check && npm run --if-present lint; }; } 1>&2 || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
