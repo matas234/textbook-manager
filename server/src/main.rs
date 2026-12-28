@@ -1,0 +1,141 @@
+mod api;
+mod database;
+mod highlight;
+mod import;
+mod library;
+mod note;
+mod passcode;
+mod position;
+mod progress;
+mod section;
+mod session;
+
+use std::{
+    env, io,
+    net::Ipv4Addr,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, ensure};
+use clap::{Args, Parser, Subcommand};
+use tokio::net::TcpListener;
+
+use crate::{api::AppState, database::Database};
+
+#[derive(Parser)]
+#[command(about = "Serves PDF textbooks to browsers on the home network")]
+struct CommandLine {
+    /// Database file [default: %LOCALAPPDATA%\textbook-manager\textbooks.db]
+    #[arg(long, global = true)]
+    database: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Start the server
+    Serve(ServeOptions),
+    /// Set the shared passcode and sign out every device
+    SetPasscode,
+    /// Replace the sections of a book with those in a JSON file
+    Import(ImportOptions),
+}
+
+#[derive(Args)]
+struct ImportOptions {
+    /// The book the sections belong to
+    pdf: PathBuf,
+    /// The sections, in the format described in docs/import.md
+    json: PathBuf,
+}
+
+#[derive(Args)]
+struct ServeOptions {
+    /// Folder with the PDF books, never written to
+    #[arg(long, default_value = r"C:\Textbooks")]
+    library: PathBuf,
+    #[arg(long, default_value_t = 3000)]
+    port: u16,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt::init();
+    let command_line = CommandLine::parse();
+    let database_path = match command_line.database {
+        Some(path) => path,
+        None => default_database_path()?,
+    };
+    let database = Database::open(&database_path)
+        .with_context(|| format!("opening database {}", database_path.display()))?;
+    match command_line.command {
+        Command::Serve(options) => serve(database, options).await,
+        Command::SetPasscode => set_passcode(&database).await,
+        Command::Import(options) => import_sections(&database, options).await,
+    }
+}
+
+fn default_database_path() -> anyhow::Result<PathBuf> {
+    let app_data = env::var_os("LOCALAPPDATA")
+        .context("LOCALAPPDATA is not set, pass --database instead")?;
+    Ok(Path::new(&app_data).join("textbook-manager/textbooks.db"))
+}
+
+async fn serve(database: Database, options: ServeOptions) -> anyhow::Result<()> {
+    ensure!(
+        database
+            .run(|connection| passcode::is_set(connection))
+            .await?,
+        "no passcode yet, run `textbook-server set-passcode` first"
+    );
+    scan_library(&database, &options.library).await?;
+
+    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, options.port))
+        .await
+        .with_context(|| format!("listening on port {}", options.port))?;
+    tracing::info!("listening on http://{}", listener.local_addr()?);
+    let router = api::router(AppState::new(database, options.library));
+    axum::serve(listener, router).await?;
+    Ok(())
+}
+
+async fn scan_library(database: &Database, folder: &Path) -> anyhow::Result<()> {
+    let folder = folder.to_path_buf();
+    let books = database
+        .run(move |connection| {
+            library::scan(connection, &folder)?;
+            library::list_books(connection)
+        })
+        .await?;
+    tracing::info!("found {} books", books.len());
+    Ok(())
+}
+
+async fn import_sections(
+    database: &Database,
+    options: ImportOptions,
+) -> anyhow::Result<()> {
+    let section_count = database
+        .run(move |connection| {
+            let file = import::read_file(&options.json)
+                .with_context(|| format!("reading {}", options.json.display()))?;
+            import::import_sections(connection, &options.pdf, &file)
+        })
+        .await?;
+    println!("Imported {section_count} sections.");
+    Ok(())
+}
+
+async fn set_passcode(database: &Database) -> anyhow::Result<()> {
+    println!("New passcode:");
+    let mut line = String::new();
+    io::stdin()
+        .read_line(&mut line)
+        .context("reading the passcode")?;
+    database
+        .run(move |connection| passcode::set(connection, line.trim()))
+        .await?;
+    println!("Passcode saved. Every device has to sign in again.");
+    Ok(())
+}

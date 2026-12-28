@@ -3,6 +3,30 @@
 Rust server in `server/`. Svelte 5, SvelteKit and TypeScript app in `web/`. Read
 `docs/plan.md` before adding a feature: it lists what is decided and what is not.
 
+## Run the server
+Set the passcode once, then start it on port 3000:
+
+```sh
+cargo run -- set-passcode
+cargo run --release -- serve
+```
+
+`cargo run -- import <pdf> <json>` replaces the sections of a book. The file format is
+in `docs/import.md`.
+
+For trying things out, pass `--database` and `--library` with temporary paths.
+
+## Run the app
+With the server running, start the app in `web/` and open the address it prints. It
+passes `/api` on to port 3000, or to `SERVER_ORIGIN` if that is set:
+
+```sh
+npm run dev
+```
+
+`npm test` also runs the Playwright tests in `web/e2e`. They start their own server on
+port 3100 with a temporary library and generated PDFs.
+
 ## Checks
 After changing the server, fix everything these report:
 

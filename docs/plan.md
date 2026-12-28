@@ -80,6 +80,14 @@ Firefox 162, first run.
 7. Search in the book, dark mode, phone layout
 8. Single executable, daily backup, start at login
 
+## Known issues
+
+- Book text looks blurry in dark mode. PDF.js draws it with ClearType, and the dark
+  filter in `book-view.css` turns the colored letter edges into orange and blue halos
+  and dims thin strokes. PDF.js has no option for this while drawing in its worker.
+  Rejected fixes: a greyscale filter, which loses the colors of diagrams, and drawing at
+  double resolution, which is slower and untested.
+
 ## Undecided
 
 Search across books, note export, highlights in a PDF copy, highlighting on the phone,
