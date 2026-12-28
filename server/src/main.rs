@@ -1,4 +1,6 @@
 mod api;
+mod background;
+mod backup;
 mod database;
 mod highlight;
 mod import;
@@ -9,9 +11,12 @@ mod position;
 mod progress;
 mod section;
 mod session;
+mod web;
 
 use std::{
-    env, io,
+    env,
+    ffi::OsStr,
+    io,
     net::Ipv4Addr,
     path::{Path, PathBuf},
 };
@@ -20,7 +25,9 @@ use anyhow::{Context, ensure};
 use clap::{Args, Parser, Subcommand};
 use tokio::net::TcpListener;
 
-use crate::{api::AppState, database::Database};
+use crate::{api::AppState, background::LoginStart, database::Database};
+
+const START_IN_BACKGROUND: &str = "start-in-background";
 
 #[derive(Parser)]
 #[command(about = "Serves PDF textbooks to browsers on the home network")]
@@ -36,6 +43,11 @@ struct CommandLine {
 enum Command {
     /// Start the server
     Serve(ServeOptions),
+    /// Start the server without a window, logging to server.log beside the database
+    #[command(name = START_IN_BACKGROUND)]
+    StartInBackground(ServeOptions),
+    /// Start the server in the background at each login, with the default options
+    StartAtLogin { state: LoginStart },
     /// Set the shared passcode and sign out every device
     SetPasscode,
     /// Replace the sections of a book with those in a JSON file
@@ -63,6 +75,11 @@ struct ServeOptions {
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
     let command_line = CommandLine::parse();
+    ensure!(
+        command_line.database.is_none()
+            || !matches!(command_line.command, Command::StartAtLogin { .. }),
+        "start-at-login always uses the default database"
+    );
     let database_path = match command_line.database {
         Some(path) => path,
         None => default_database_path()?,
@@ -70,7 +87,11 @@ async fn main() -> anyhow::Result<()> {
     let database = Database::open(&database_path)
         .with_context(|| format!("opening database {}", database_path.display()))?;
     match command_line.command {
-        Command::Serve(options) => serve(database, options).await,
+        Command::Serve(options) => serve(database, &database_path, options).await,
+        Command::StartInBackground(options) => {
+            start_in_background(&database, &database_path, &options).await
+        }
+        Command::StartAtLogin { state } => start_at_login(state),
         Command::SetPasscode => set_passcode(&database).await,
         Command::Import(options) => import_sections(&database, options).await,
     }
@@ -82,21 +103,64 @@ fn default_database_path() -> anyhow::Result<PathBuf> {
     Ok(Path::new(&app_data).join("textbook-manager/textbooks.db"))
 }
 
-async fn serve(database: Database, options: ServeOptions) -> anyhow::Result<()> {
-    ensure!(
-        database
-            .run(|connection| passcode::is_set(connection))
-            .await?,
-        "no passcode yet, run `textbook-server set-passcode` first"
-    );
+async fn serve(
+    database: Database,
+    database_path: &Path,
+    options: ServeOptions,
+) -> anyhow::Result<()> {
+    ensure_passcode_is_set(&database).await?;
     scan_library(&database, &options.library).await?;
 
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, options.port))
         .await
         .with_context(|| format!("listening on port {}", options.port))?;
     tracing::info!("listening on http://{}", listener.local_addr()?);
+    let backup_folder = database_path.with_file_name("backups");
+    tokio::spawn(backup::run_daily(database.clone(), backup_folder));
     let router = api::router(AppState::new(database, options.library));
     axum::serve(listener, router).await?;
+    Ok(())
+}
+
+async fn ensure_passcode_is_set(database: &Database) -> anyhow::Result<()> {
+    let is_set = database
+        .run(|connection| passcode::is_set(connection))
+        .await?;
+    ensure!(
+        is_set,
+        "no passcode yet, run `textbook-server set-passcode` first"
+    );
+    Ok(())
+}
+
+async fn start_in_background(
+    database: &Database,
+    database_path: &Path,
+    options: &ServeOptions,
+) -> anyhow::Result<()> {
+    ensure_passcode_is_set(database).await?;
+    let port = options.port.to_string();
+    let arguments = [
+        OsStr::new("--database"),
+        database_path.as_os_str(),
+        OsStr::new("serve"),
+        OsStr::new("--library"),
+        options.library.as_os_str(),
+        OsStr::new("--port"),
+        OsStr::new(&port),
+    ];
+    let log_path = database_path.with_file_name("server.log");
+    background::start(&arguments, &log_path)?;
+    println!("Starting on port {port}. Log: {}", log_path.display());
+    Ok(())
+}
+
+fn start_at_login(state: LoginStart) -> anyhow::Result<()> {
+    background::set_login_start(state, START_IN_BACKGROUND)?;
+    match state {
+        LoginStart::On => println!("The server will start at each login."),
+        LoginStart::Off => println!("The server no longer starts at login."),
+    }
     Ok(())
 }
 

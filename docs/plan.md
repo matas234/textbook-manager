@@ -10,7 +10,8 @@ progress tracking. Performance comes first, staying lightweight second.
 - Books stay in `C:\Textbooks`. The app never changes the PDFs.
 - A book is recognized by its content hash, so a renamed or moved file keeps its data.
 - One shared passcode, entered once per device. It travels over plain HTTP.
-- SQLite database, backed up daily, last 7 copies kept.
+- SQLite database, backed up daily, last 7 copies kept. The copies are on the same disk,
+  so they don't help if the disk fails.
 - No scanned books, no built-in AI and no API calls.
 
 ## Version one

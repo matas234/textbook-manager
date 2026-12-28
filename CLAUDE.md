@@ -24,8 +24,28 @@ passes `/api` on to port 3000, or to `SERVER_ORIGIN` if that is set:
 npm run dev
 ```
 
-`npm test` also runs the Playwright tests in `web/e2e`. They start their own server on
-port 3100 with a temporary library and generated PDFs.
+`npm test` also runs the Playwright tests in `web/e2e`. They build the app and start
+their own server on port 3100 with a temporary library and generated PDFs.
+
+## Install
+Release builds contain the app from `web/build`, so build that first. Debug builds read
+it from disk. In PowerShell:
+
+```powershell
+npm --prefix web run build
+cargo build --release
+$program = "$env:LOCALAPPDATA\textbook-manager\textbook-server.exe"
+Copy-Item target\release\textbook-server.exe $program
+& $program start-at-login on
+& $program start-in-background
+```
+
+Before copying a new version, stop the old one with `Stop-Process -Name textbook-server`.
+`start-at-login off` removes the login entry.
+
+The server writes `server.log` and the daily `backups/` beside the database, in
+`%LOCALAPPDATA%\textbook-manager`. To restore a backup, stop the server, delete
+`textbooks.db-wal` and `textbooks.db-shm`, and copy the backup over `textbooks.db`.
 
 ## Checks
 After changing the server, fix everything these report:

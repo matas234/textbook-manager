@@ -30,7 +30,7 @@ use crate::{
     library::{self, Book, BookId},
     passcode::{self, PasscodeCheck},
     position::{self, Position, SaveOutcome},
-    session,
+    session, web,
 };
 
 const SESSION_COOKIE: &str = "session";
@@ -103,6 +103,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/session", post(sign_in))
         .merge(signed_in_routes)
+        .fallback(get(web::serve))
         .with_state(state)
 }
 
@@ -497,6 +498,14 @@ mod tests {
         let cookie = server.session_cookie().await;
         let request =
             Request::get("/api/books/abc/file").header(header::COOKIE, cookie);
+        let response = server.send(request, Body::empty()).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn unknown_api_addresses_are_not_pages() {
+        let server = TestServer::start().await;
+        let request = Request::get("/api/unknown");
         let response = server.send(request, Body::empty()).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import { SERVER_PORT, SESSION_FILE } from './e2e/settings.ts';
 
-const APP_URL = 'http://127.0.0.1:4173';
+const APP_URL = `http://127.0.0.1:${SERVER_PORT}`;
 
 export default defineConfig({
 	testDir: 'e2e',
@@ -26,18 +26,9 @@ export default defineConfig({
 			use: { ...devices['Pixel 7'], storageState: SESSION_FILE }
 		}
 	],
-	webServer: [
-		{
-			command: 'node e2e/start-server.ts',
-			// Answers 401, which counts as ready.
-			url: `http://127.0.0.1:${SERVER_PORT}/api/books`,
-			timeout: 180_000
-		},
-		{
-			command:
-				'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
-			url: APP_URL,
-			env: { SERVER_ORIGIN: `http://127.0.0.1:${SERVER_PORT}` }
-		}
-	]
+	webServer: {
+		command: 'npm run build && node e2e/start-server.ts',
+		url: APP_URL,
+		timeout: 180_000
+	}
 });
