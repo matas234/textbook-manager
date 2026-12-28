@@ -1,0 +1,149 @@
+.page-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	align-items: center;
+	width: max-content;
+	min-width: 100%;
+	min-height: 100%;
+	user-select: none;
+}
+
+.page {
+	position: relative;
+	flex: none;
+	width: calc(var(--total-scale-factor) * var(--page-width));
+	height: calc(var(--total-scale-factor) * var(--page-height));
+	overflow: hidden;
+	contain: strict;
+	background: white;
+	box-shadow: 0 0 0 1px var(--border);
+}
+
+[data-theme='dark'] .page {
+	/* What the filter below turns white paper into. */
+	background: #1a1a1a;
+}
+
+/* Turning the hue back keeps red red, only lighter. */
+[data-theme='dark'] .page canvas:not(.photos) {
+	filter: invert(0.9) hue-rotate(180deg);
+}
+
+.page .photos {
+	display: none;
+}
+
+[data-theme='dark'] .page .photos {
+	display: block;
+	filter: brightness(0.85);
+}
+
+.page canvas {
+	position: absolute;
+	width: 100%;
+	height: 100%;
+}
+
+/* From the text layer rules in pdfjs-dist/web/pdf_viewer.css. */
+.text-layer {
+	--scale-round-x: 1px;
+	--scale-round-y: 1px;
+	--min-font-size: 1;
+	--text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+	--min-font-size-inv: calc(1 / var(--min-font-size));
+
+	position: absolute;
+	inset: 0;
+	overflow: clip;
+	line-height: 1;
+	letter-spacing: normal;
+	word-spacing: normal;
+	text-align: initial;
+	cursor: text;
+	text-size-adjust: none;
+	forced-color-adjust: none;
+	transform-origin: 0 0;
+}
+
+.text-layer :is(span, br) {
+	position: absolute;
+	color: transparent;
+	white-space: pre;
+	cursor: text;
+	user-select: text;
+	transform-origin: 0% 0%;
+}
+
+.text-layer > :not(.markedContent),
+.text-layer .markedContent span:not(.markedContent) {
+	--font-height: 0;
+	--scale-x: 1;
+	--rotate: 0deg;
+
+	font-size: calc(var(--text-scale-factor) * var(--font-height));
+	transform: rotate(var(--rotate)) scaleX(var(--scale-x))
+		scale(var(--min-font-size-inv));
+}
+
+.text-layer .markedContent {
+	display: contents;
+}
+
+.text-layer ::selection {
+	color: transparent;
+	background: rgb(0 90 255 / 0.25);
+}
+
+[data-theme='dark'] .text-layer ::selection {
+	background: rgb(110 165 255 / 0.4);
+}
+
+/* Text shows through: colors darken white paper and lighten dark paper. */
+.highlight-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	mix-blend-mode: multiply;
+}
+
+[data-theme='dark'] .highlight-layer {
+	mix-blend-mode: screen;
+}
+
+.highlight {
+	position: absolute;
+}
+
+.highlight.text {
+	border-radius: 2px;
+	background: var(--color);
+}
+
+.highlight.area {
+	border: 3px solid var(--color);
+	border-radius: 4px;
+}
+
+.selecting-area,
+.selecting-area * {
+	cursor: crosshair !important;
+}
+
+.area-outline {
+	position: absolute;
+	border: 2px dashed var(--accent);
+	pointer-events: none;
+}
+
+.link-layer > * {
+	position: absolute;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.link-layer > :hover {
+	background: rgb(255 220 0 / 0.25);
+}
