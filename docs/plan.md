@@ -10,7 +10,8 @@ progress tracking. Performance comes first, staying lightweight second.
 - Books stay in `C:\Textbooks`. The app never changes the PDFs.
 - A book is recognized by its content hash, so a renamed or moved file keeps its data.
 - One shared passcode, entered once per device. It travels over plain HTTP.
-- SQLite database, backed up daily, last 7 copies kept.
+- SQLite database, backed up daily, last 7 copies kept. The copies are on the same disk,
+  so they don't help if the disk fails.
 - No scanned books, no built-in AI and no API calls.
 
 ## Version one
@@ -79,6 +80,14 @@ Firefox 162, first run.
 6. Exercises
 7. Search in the book, dark mode, phone layout
 8. Single executable, daily backup, start at login
+
+## Known issues
+
+- Book text looks blurry in dark mode. PDF.js draws it with ClearType, and the dark
+  filter in `book-view.css` turns the colored letter edges into orange and blue halos
+  and dims thin strokes. PDF.js has no option for this while drawing in its worker.
+  Rejected fixes: a greyscale filter, which loses the colors of diagrams, and drawing at
+  double resolution, which is slower and untested.
 
 ## Undecided
 
