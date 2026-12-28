@@ -1,0 +1,19 @@
+{
+  "name": "pdf-engine-bench",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node src/run.ts",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@embedpdf/pdfium": "2.15.1",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2"
+  }
+}
